@@ -13,11 +13,26 @@ import {
 import {
   drawHud, drawMeters, drawMessageAndHint, drawTitle, drawCatchCard,
   drawLostCard, drawShop, drawLog, drawSettle, spotTabRect, shopButtonRect,
+  shopTabRect, logTabRect, panelCloseRect,
 } from './panels.js';
 import { ensureAudio, playEvent, toggleMute } from './audio.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+
+// Older browsers lack roundRect; the panels lean on it everywhere.
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function roundRect(x, y, w, h, r = 0) {
+    const rad = Math.min(r, w / 2, h / 2);
+    this.moveTo(x + rad, y);
+    this.arcTo(x + w, y, x + w, y + h, rad);
+    this.arcTo(x + w, y + h, x, y + h, rad);
+    this.arcTo(x, y + h, x, y, rad);
+    this.arcTo(x, y, x + w, y, rad);
+    this.closePath();
+    return this;
+  };
+}
 const status = document.getElementById('status');
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') || 7);
@@ -87,7 +102,10 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     ensureAudio();
     if (!held) { held = true; pressDown(g); }
-  } else if (k >= '1' && k <= '3') chooseSpot(g, Number(k) - 1);
+  } else if (k >= '1' && k <= '3') {
+    if (g.phase === 'shop') buyGear(g, GEAR[Number(k) - 1].id);
+    else chooseSpot(g, Number(k) - 1);
+  }
   else if (k === 'arrowleft') chooseSpot(g, Math.max(0, g.spot - 1));
   else if (k === 'arrowright') chooseSpot(g, Math.min(2, g.spot + 1));
   else if (k === 'b') { ensureAudio(); g.phase === 'shop' ? closePanel(g) : openPanel(g, 'shop'); }
@@ -115,19 +133,30 @@ const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= 
 canvas.addEventListener('pointerdown', (e) => {
   ensureAudio();
   const p = toGame(e);
-  if (g.phase === 'shop') {
-    GEAR.forEach((item, i) => { if (inside(p, shopButtonRect(i))) buyGear(g, item.id); });
+  if (g.phase === 'shop' || g.phase === 'log') {
+    if (inside(p, panelCloseRect())) { closePanel(g); return; }
+    if (g.phase === 'shop') {
+      let bought = false;
+      GEAR.forEach((item, i) => { if (inside(p, shopButtonRect(i))) { buyGear(g, item.id); bought = true; } });
+      if (!bought && (p.x < 84 || p.x > 1196 || p.y < 92 || p.y > 636)) closePanel(g);
+    } else if (p.x < 84 || p.x > 1196 || p.y < 84 || p.y > 628) closePanel(g);
     return;
   }
-  if (g.phase === 'log') { closePanel(g); return; }
-  for (let i = 0; i < 3; i++) {
-    if (inside(p, spotTabRect(i)) && ['aim', 'title'].includes(g.phase)) { chooseSpot(g, i); return; }
+  if (['aim', 'title'].includes(g.phase)) {
+    if (inside(p, shopTabRect())) { openPanel(g, 'shop'); return; }
+    if (inside(p, logTabRect())) { openPanel(g, 'log'); return; }
+    for (let i = 0; i < 3; i++) {
+      if (inside(p, spotTabRect(i))) { chooseSpot(g, i); return; }
+    }
   }
   if (!held) { held = true; pressDown(g); }
 });
-addEventListener('pointerup', () => {
+function releaseHold() {
   if (held) { held = false; pressUp(g); }
-});
+}
+addEventListener('pointerup', releaseHold);
+addEventListener('pointercancel', releaseHold);
+addEventListener('blur', releaseHold);
 canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
 // ---- staged moments for screenshots (real game state, honestly posed) ----

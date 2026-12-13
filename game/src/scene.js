@@ -455,7 +455,7 @@ function drawAngler(ctx, g, deckY) {
 }
 
 export function lineEnd(g) {
-  if (g.phase === 'fight' && g.fish) return { x: g.fish.x + 30, y: g.fish.y - 6 };
+  if (g.phase === 'fight' && g.fish) return { x: g.fish.x + 30, y: (g.fish.drawY ?? g.fish.y) - 6 };
   if (['flight', 'wait', 'bite'].includes(g.phase)) return { x: g.bobber.x, y: g.bobber.y - 8 };
   return null;
 }
@@ -582,11 +582,13 @@ export function drawHookedFish(ctx, g) {
   const f = g.fish;
   const s = f.species;
   const size = clamp(120 + f.kg * 13, 130, 330);
-  const leaping = g.distance < 20 && Math.sin(g.t * 2.6) > 0.55;
-  const y = leaping ? SURFACE_Y - 54 - Math.sin(g.t * 2.6) * 26 : f.y;
-  const angle = leaping ? -0.55 : f.angle + Math.sin(f.wiggle * 0.5) * 0.08;
+  // Near the dock the fish throws itself out of the water, smoothly.
+  const leapK = g.distance < 20 ? Math.pow(Math.max(0, Math.sin(g.t * 2.6)), 1.6) : 0;
+  const y = lerp(f.y, SURFACE_Y - 72, leapK);
+  f.drawY = y;
+  const angle = lerp(f.angle + Math.sin(f.wiggle * 0.5) * 0.08, -0.55, leapK);
   // The shadow first, so the fish sits in the water, not on it.
-  if (!leaping) drawFish(ctx, s, f.x + 8, f.y + 16, size, angle, -1, { silhouette: true, alpha: 0.3, wiggle: f.wiggle });
+  if (leapK < 0.4) drawFish(ctx, s, f.x + 8, f.y + 16, size, angle, -1, { silhouette: true, alpha: 0.3, wiggle: f.wiggle });
   drawFish(ctx, s, f.x, y, size, angle, -1, { wiggle: f.wiggle });
   if (g.surge === 'windup') {
     ctx.fillStyle = '#ffd94c';

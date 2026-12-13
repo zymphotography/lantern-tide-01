@@ -16,18 +16,18 @@ export const SPOTS = [
   {
     id: 'deep', name: 'Deep Channel', key: '3',
     note: 'Cold and slow. The big old ones live here.',
-    water: ['#27557f', '#0d2c4a'], biteRate: 0.78, rareBias: 1.55,
+    water: ['#27557f', '#0d2c4a'], biteRate: 0.72, rareBias: 1.3,
   },
 ];
 
 // zones: 0 = near cast, 1 = mid cast, 2 = far cast
 // hours: feeding appetite at dawn / day / golden / dusk (0..1)
 export const SPECIES = [
-  { id: 'minnow', name: 'Ember Minnow', rarity: 1, spots: ['reeds', 'dock'], zones: [0, 1],
+  { id: 'minnow', name: 'Ember Minnow', rarity: 1, spots: ['reeds', 'dock', 'deep'], zones: [0, 1],
     hours: [0.9, 1, 0.8, 0.4], kg: [0.05, 0.3], value: 6, strength: 0.35, temper: 'gentle',
     body: '#e8a04c', belly: '#f7dcb0', fin: '#c46a2d', pattern: 'stripe',
     blurb: 'A spark with fins. The shallows are full of them.' },
-  { id: 'perch', name: 'Bandit Perch', rarity: 1, spots: ['reeds', 'dock'], zones: [0, 1, 2],
+  { id: 'perch', name: 'Bandit Perch', rarity: 1, spots: ['reeds', 'dock', 'deep'], zones: [0, 1, 2],
     hours: [0.8, 1, 0.9, 0.5], kg: [0.2, 0.9], value: 12, strength: 0.55, temper: 'steady',
     body: '#7fa653', belly: '#e6e3b8', fin: '#d97b36', pattern: 'band',
     blurb: 'Wears a mask and steals bait like it means it.' },

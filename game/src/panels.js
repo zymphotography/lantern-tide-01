@@ -1,7 +1,7 @@
 // Lantern Tide — everything the angler reads: HUD, meters, cards,
 // the tackle shop, the species log, and the day's settlement.
 
-import { W, H, SURFACE_Y, dayGrade } from './engine.js';
+import { W, H, SURFACE_Y, DOCK_X, dayGrade } from './engine.js';
 import { SPOTS, SPECIES, GEAR, RARITY_NAMES, RARITY_COLORS, DAY_PART_NAMES, clockText, dayPart, speciesById } from './species.js';
 import { drawFish } from './scene.js';
 
@@ -26,6 +26,9 @@ function text(ctx, str, x, y, { size = 18, weight = 700, color = '#f5ecd8', alig
 
 export const spotTabRect = (i) => ({ x: 356 + i * 196, y: 14, w: 186, h: 46 });
 export const shopButtonRect = (i) => ({ x: 120, y: 196 + i * 118, w: 470, h: 104 });
+export const shopTabRect = () => ({ x: 14, y: H - 100, w: 132, h: 46 });
+export const logTabRect = () => ({ x: 156, y: H - 100, w: 132, h: 46 });
+export const panelCloseRect = () => ({ x: 1128, y: 104, w: 46, h: 46 });
 
 export function drawHud(ctx, g) {
   // Top-left: the day at a glance.
@@ -54,7 +57,7 @@ export function drawHud(ctx, g) {
 
   // Top-right: coins, quota, creel count, wind.
   panel(ctx, 968, 14, 298, 76, 'rgba(14,26,38,0.82)');
-  text(ctx, `🪙 ${g.coins}`, 988, 48, { size: 26, weight: 900, color: '#ffd94c' });
+  text(ctx, `🪙 ${g.coins}`, 988, 48, { size: g.coins > 9999 ? 21 : 26, weight: 900, color: '#ffd94c' });
   text(ctx, `🐟 ${g.catches.length} caught`, 1118, 48, { size: 18 });
   const qk = clamp(g.dayCoins / g.quota, 0, 1);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
@@ -71,6 +74,20 @@ export function drawHud(ctx, g) {
   }
 
   drawTodayLog(ctx, g);
+
+  // Touch-first doors to the shop and the log.
+  if (['aim', 'title'].includes(g.phase)) {
+    for (const [rect, label] of [[shopTabRect(), '🏮 Shop (B)'], [logTabRect(), '📖 Log (L)']]) {
+      panel(ctx, rect.x, rect.y, rect.w, rect.h, 'rgba(14,26,38,0.85)');
+      text(ctx, label, rect.x + rect.w / 2, rect.y + 30, { size: 17, weight: 800, align: 'center' });
+    }
+  }
+}
+
+export function drawPanelClose(ctx) {
+  const r = panelCloseRect();
+  panel(ctx, r.x, r.y, r.w, r.h, 'rgba(90,40,30,0.9)');
+  text(ctx, '✕', r.x + r.w / 2, r.y + 33, { size: 24, weight: 900, align: 'center' });
 }
 
 // The little ledger that never leaves the screen: what the day is worth.
@@ -94,10 +111,11 @@ function drawTodayLog(ctx, g) {
 
 export function drawMeters(ctx, g) {
   if (g.phase === 'charge') {
-    const x = 440, y = H - 74, w = 400;
+    const x = 440, y = H - 86, w = 400;
     panel(ctx, x - 18, y - 44, w + 36, 84, 'rgba(14,26,38,0.85)');
     text(ctx, 'CAST POWER', x, y - 16, { size: 15, weight: 900, color: '#ffd98a' });
-    const zone = g.power < 38 ? 'near · shallows' : g.power < 72 ? 'mid-water' : 'far · deep water';
+    const landX = DOCK_X + 190 + (g.power / 100) * 640 + g.wind * 22;
+    const zone = landX < 700 ? 'near · shallows' : landX < 960 ? 'mid-water' : 'far · deep water';
     text(ctx, zone, x + w, y - 16, { size: 15, align: 'right', color: '#cfdde6' });
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.beginPath(); ctx.roundRect(x, y, w, 18, 9); ctx.fill();
@@ -108,7 +126,7 @@ export function drawMeters(ctx, g) {
   }
   if (g.phase === 'fight' && g.fish) {
     const x = 390, y = H - 114, w = 500;
-    panel(ctx, x - 18, y - 58, w + 36, 104, 'rgba(14,26,38,0.88)');
+    panel(ctx, x - 18, y - 58, w + 36, 124, 'rgba(14,26,38,0.88)');
     const s = g.fish.species;
     text(ctx, 'LINE TENSION', x, y - 30, { size: 15, weight: 900, color: '#ffd98a' });
     text(ctx, g.surge === 'surge' ? 'IT RUNS!' : g.surge === 'windup' ? 'about to run…' : g.stamina <= 0 ? 'it is tired — reel it in!' : 'hold to reel · release to give line',
@@ -232,8 +250,8 @@ export function drawCatchCard(ctx, g) {
   text(ctx, s.blurb, x + 30, y + 364, { size: 16.5, weight: 500, color: '#c8d8e2' });
   if (c.isNew || c.isRecord) {
     ctx.save();
-    ctx.translate(x + w - 96, y + 74);
-    ctx.rotate(0.24);
+    ctx.translate(x + w - 84, y + 60);
+    ctx.rotate(0.18);
     ctx.strokeStyle = '#e86a5e'; ctx.lineWidth = 3.4;
     ctx.beginPath(); ctx.roundRect(-72, -24, 144, 48, 8); ctx.stroke();
     text(ctx, c.isNew ? 'NEW SPECIES' : 'NEW RECORD', 0, 8, { size: 19, weight: 900, align: 'center', color: '#ff9a8a' });
@@ -248,7 +266,7 @@ export function drawLostCard(ctx, g) {
   text(ctx, g.lostReason, 740, 256, { size: 20, weight: 600 });
   const s = g.fish ? g.fish.species : null;
   if (s) {
-    drawFish(ctx, s, 940, 308, 210, 0.12, -1, { silhouette: true, alpha: 0.65, wiggle: g.t * 5 });
+    drawFish(ctx, s, 940, 294, 210, 0.12, -1, { silhouette: true, alpha: 0.65, wiggle: g.t * 5 });
     text(ctx, `It was a ${s.name}.`, 740, 316, { size: 17, color: '#c8d8e2', weight: 600 });
   }
 }
@@ -294,6 +312,7 @@ export function drawShop(ctx, g) {
     text(ctx, maxed ? 'BEST IN LAKE' : `→ ${item.tiers[level + 1]} · ${price} 🪙`,
       r.x + r.w - 24, r.y + 40, { size: 18, weight: 900, align: 'right', color: maxed ? '#7fc97f' : afford ? '#ffd94c' : '#8aa0ae' });
   });
+  drawPanelClose(ctx);
   text(ctx, 'Species log', 660, 152, { size: 24, weight: 900, color: '#ffd98a' });
   const found = Object.keys(g.codex).length;
   text(ctx, `${found} / ${SPECIES.length} discovered`, 1160, 186, { size: 15, align: 'right', color: '#b8ccd6', weight: 600 });
@@ -305,6 +324,7 @@ export function drawLog(ctx, g) {
   ctx.fillStyle = 'rgba(8,16,26,0.45)';
   ctx.fillRect(0, 0, W, H);
   panel(ctx, 84, 84, 1112, 544, 'rgba(16,30,44,0.95)');
+  drawPanelClose(ctx);
   text(ctx, '📖 The Lake Log', 120, 142, { size: 36, weight: 900 });
   const found = Object.keys(g.codex).length;
   text(ctx, `${found} / ${SPECIES.length} species · ${g.totalCatches} fish all-time · heaviest ${g.bestKg.toFixed(1)}kg`,

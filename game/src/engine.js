@@ -26,7 +26,7 @@ export function createGame(seed = 7) {
     seed, rng: makeRng(seed), t: 0,
     phase: 'title',           // title aim charge flight wait bite fight catch lost shop log settle
     day: 1, clock: DAY_START, coins: 40, dayCoins: 0, quota: 380,
-    spot: 1, wind: 0, message: '', messageT: 0, toast: '',
+    spot: 1, wind: 0, message: '', messageT: 0,
     catches: [],              // today's creel: {id, kg, value, grade}
     totalCatches: 0, bestKg: 0,
     codex: {},                // id -> {count, best}
@@ -36,7 +36,8 @@ export function createGame(seed = 7) {
     landX: 0, zone: 1,
     waitT: 0, biteAt: 0, nibbles: [], nibbleIdx: 0, biteT: 0,
     fish: null,               // the hooked fish, once hooked
-    tension: 0, distance: 0, stamina: 1, control: 0,
+    tension: 0, distance: 0, stamina: 1,
+    bobberDip: 0, flightT: 0, pendingSpecies: null,
     surge: 'calm', surgeT: 0, redT: 0, slackT: 0, fightT: 0, reelClickT: 0,
     lastCatch: null, lostReason: '', grade: '',
     events: [], ripples: [], splashes: [], floaters: [],
@@ -138,11 +139,12 @@ export function pressDown(g) {
 }
 
 export function pressUp(g) {
+  if (g.paused) return;
   if (g.phase === 'charge') releaseCast(g);
 }
 
 export function chooseSpot(g, idx) {
-  if (!['aim', 'title'].includes(g.phase)) return;
+  if (g.paused || !['aim', 'title'].includes(g.phase)) return;
   if (idx === g.spot) return;
   g.spot = clamp(idx, 0, SPOTS.length - 1);
   emit(g, 'ui');
@@ -150,8 +152,8 @@ export function chooseSpot(g, idx) {
 }
 
 export function openPanel(g, which) {
-  if (!['aim', 'title'].includes(g.phase)) return;
-  g.panelReturn = 'aim';
+  if (g.paused || !['aim', 'title'].includes(g.phase)) return;
+  g.panelReturn = g.phase;
   g.phase = which;
   emit(g, 'ui');
 }
@@ -160,6 +162,7 @@ export function closePanel(g) {
 }
 
 export function buyGear(g, gearId) {
+  if (g.paused) return;
   const item = GEAR.find((x) => x.id === gearId);
   const level = g.gear[gearId];
   if (level >= item.prices.length) { emit(g, 'deny'); return; }
@@ -186,7 +189,9 @@ function releaseCast(g) {
   g.bobber.y = SURFACE_Y - 168;
   const flight = 0.85;
   g.bobber.vx = (g.landX - g.bobber.x) / flight;
-  g.bobber.vy = -430;
+  // Solve vy so the arc lands exactly on landX when the flight ends:
+  // dy = vy*t + 0.5*gravity*t^2, with dy = 168px down to the surface.
+  g.bobber.vy = (168 - 0.5 * 1010 * flight * flight) / flight;
   g.phase = 'flight';
   g.flightT = 0;
   emit(g, 'cast');
@@ -237,7 +242,6 @@ function hookFish(g) {
   if (g.grade === 'Perfect hook!') g.stamina *= 0.72;
   if (g.grade === 'Late hook') g.stamina *= 1.18;
   g.tension = 42;
-  g.control = 0;
   g.surge = 'calm';
   g.surgeT = 1.1 + g.rng() * 1.2;
   g.redT = 0; g.slackT = 0; g.fightT = 0;
@@ -403,9 +407,12 @@ function updateFight(g, dt, held) {
   const tired = g.stamina <= 0;
 
   if (held) {
-    const reelRate = (9.2 + g.gear.rod * 2.1) * (tired ? 1.7 : 1);
+    // Reeling only really bites in the sweet zone; outside it the fish
+    // mostly holds its ground while the line complains.
+    const grip = g.tension >= 34 && g.tension <= 78 ? 1 : g.tension < 34 ? 0.55 : 0.4;
+    const reelRate = (9.2 + g.gear.rod * 2.1) * (tired ? 1.7 : grip);
     g.distance -= reelRate * dt * (surging ? 0.35 : 1);
-    const strain = s.strength * (surging ? 27 : 12) * (tired ? 0.35 : 1);
+    const strain = s.strength * (surging ? 31 : 12) * (tired ? 0.35 : 1);
     g.tension += strain * dt;
     g.reelClickT -= dt;
     if (g.reelClickT <= 0) { emit(g, 'reel'); g.reelClickT = 0.09; }
@@ -421,7 +428,6 @@ function updateFight(g, dt, held) {
   // The sweet zone: firm line, fish working, nobody breaking.
   const inSweet = g.tension >= 34 && g.tension <= 78;
   if (held && inSweet && !tired) {
-    g.control = clamp(g.control + dt * 0.24, 0, 1);
     g.stamina -= dt * (0.085 + g.gear.rod * 0.016) * (1.25 - s.strength * 0.22);
   } else if (held && !tired) {
     g.stamina -= dt * 0.038;
